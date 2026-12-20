@@ -10,7 +10,7 @@ for (const setId of sets) {
   });
   const r = V.combatSetBonuses(save, 'c1', 'auto');
   assert.strictEqual(r.counts[setId], 4, setId + ' count');
-  assert.strictEqual(r.active[setId + '4'], true, setId + ' four-piece active');
+  assert.strictEqual(r.active[setId + '4'], true, setId + ' four-piece is wired in auto battle');
 }
 const twoPiece = {
   eqv:2, owned:{c1:{}},
@@ -76,3 +76,14 @@ for (const setId of sets) {
   }
 }
 console.log('six-set combat mode matrix ok');
+
+// Four-piece effects are available only in auto battle; other modes remain fail-closed.
+for (const setId of sets) {
+  for (const mode of modes) {
+    const expected = mode === 'auto';
+    assert.strictEqual(V.setSupport(mode)[setId].four.active, expected, setId + ' ' + mode + ' four-piece support');
+    const effects = V.activeSetEffects(setId, 4, mode);
+    assert.strictEqual(effects.find(x => x.threshold === 4).active, expected, setId + ' ' + mode + ' UI/runtime status');
+  }
+}
+console.log('four-piece status guard ok');

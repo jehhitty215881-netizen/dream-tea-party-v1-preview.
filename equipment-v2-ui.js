@@ -127,7 +127,7 @@
         return '<article class="eqv2-set-card"><div class="eqv2-set-title"><b>' + esc(set.name) + '</b><strong>' + count + ' / 6</strong></div>' +
           '<div class="eqv2-set-dots" aria-label="' + count + ' 件已穿戴">' + dots + '</div>' +
           '<small class="' + (count >= 2 ? 'met' : '') + '">2 件門檻：' + esc(setEffectText(set.two)) + (count >= 2 ? ' ・ 件數達成' : '') + '</small>' +
-          '<small class="' + (count >= 4 ? 'met' : '') + '">4 件門檻：' + esc(setEffectText(set.four)) + (count >= 4 ? ' ・ 件數達成' : '') + '</small></article>';
+          '<small class="' + (count >= 4 ? 'met' : '') + '">4 件門檻：' + esc(setEffectText(set.four)) + (count >= 4 ? ' ・ 件數達成（實際效果依戰鬥模式）' : '') + '</small></article>';
       }).join('') + '</div></section>';
     const setInventoryCounts = Object.create(null);
     Object.values(items).forEach(it => { if (it && it.setId && V.SETS[it.setId]) setInventoryCounts[it.setId] = (setInventoryCounts[it.setId] || 0) + 1; });

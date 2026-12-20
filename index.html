@@ -3071,8 +3071,9 @@
             if (s.t === 'hot') this.heal(this.unit(s.src) || u, u, v, { kind: 'hot' });
             else {
               const dotSrc = this.unit(s.src);
-              this.hurt(u, Math.max(1, Math.round(v)), { src: dotSrc, kind: 'dot' });
-              if (s.t === 'dot' && dotSrc && dotSrc.setBonuses && dotSrc.setBonuses.ember4 && this.rng() < 0.20) {
+              const tickDealt = this.hurt(u, Math.max(1, Math.round(v)), { src: dotSrc, kind: 'dot' });
+              // Ember 4pc rolls only after this tick actually resolves damage (not when blocked or immune).
+              if (s.t === 'dot' && tickDealt > 0 && dotSrc && dotSrc.setBonuses && dotSrc.setBonuses.ember4 && this.rng() < 0.20) {
                 this.hurt(u, Math.max(1, Math.round(v)), { src: dotSrc, kind: 'dot', setBonus: 'ember4' });
               }
             }
@@ -3500,16 +3501,16 @@
       const crit = !e.noCrit && this.rng() < this.critOf(src);
       if (crit) {
         raw *= Number.isFinite(src.critDamageMult) ? Math.max(1, src.critDamageMult) : 1.5;
-        // Moonflower 4pc: critical hits grant the wearer +10% ATK for two rounds.
-        if (src.side === 'A' && src.setBonuses && src.setBonuses.moonflower4) {
-          this.applyStatus(src, src, { t: 'atkup', key: 'set_moonflower_4', val: 0.10, dur: ROUND_SEC * 2 + 0.01, name: '月影花冠' });
-        }
       }
       raw *= 0.95 + this.rng() * 0.1;
       if (!e.true) raw *= 100 / (100 + this.defOf(t));
       raw *= 1 + this.sum(t, 'mark');
       const dmg = Math.max(1, Math.round(raw));
       const dealt = this.hurt(t, dmg, { src, crit, true: !!e.true, fam: e.fam, kind: ctx && ctx.ult ? 'ult' : 'hit' });
+      // Moonflower 4pc triggers once only after a critical hit survives immunity / damage settlement.
+      if (crit && dealt > 0 && src.side === 'A' && src.setBonuses && src.setBonuses.moonflower4) {
+        this.applyStatus(src, src, { t: 'atkup', key: 'set_moonflower_4', val: 0.10, dur: ROUND_SEC * 2 + 0.01, name: '月影花冠' });
+      }
       if (e.leech && src.alive) this.heal(src, src, dealt * e.leech, { kind: 'leech' });
       // 反擊:受到的傷害有一部分反彈給攻擊者(上限 = 攻擊者最大生命的 20%);追擊 / 使魔 / 持續傷害不會被反彈 → 解法之一
       const rf = this.find(t, 'reflect');
@@ -3548,7 +3549,8 @@
         }
       }
       // Rose 4pc: after taking a damaging hit, gain a shield equal to 8% max HP.
-      if (t.alive && rem > 0 && info.src && info.src.side !== t.side && t.side === 'A' &&
+      if (t.alive && rem > 0 && info.src && info.src.side !== t.side &&
+          info.kind !== 'dot' && info.kind !== 'reflect' && t.side === 'A' &&
           t.setBonuses && t.setBonuses.rose4) {
         const shield = Math.max(1, Math.round(t.maxHp * 0.08));
         t.statuses.push({ t: 'shield', key: 'set_rose_4_' + this._shieldSeq++, amt: shield, dur: ROUND_SEC * 2, val: 0, stacks: 1, src: t.uid });

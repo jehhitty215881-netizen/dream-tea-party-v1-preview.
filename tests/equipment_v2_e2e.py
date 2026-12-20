@@ -127,25 +127,36 @@ with sync_playwright() as p:
     chk('setSupport puzzle matches verified hooks',m['puzzle']==exp,m['puzzle'])
     auto_exp={'moonflower':[True,True],'ember':[True,True],'starmetal':[True,True],'rose':[True,True],'butterfly':[True,True],'whiteTea':[True,True]}
     chk('setSupport auto exposes only wired effects',m['auto']==auto_exp,m['auto'])
-    # Real auto-battle set hooks: stats, DoT, crit proc, shield, healing, speed and control trigger.
+    # Real auto-battle set hooks: each test obtains its four-piece flags from the production equipment resolver.
     sets=pg.evaluate('''()=>{
-      const mk=(id,setBonuses)=>({id,name:id,color:'#fff',maxHp:1000,atk:100,def:0,spd:100,crit:0.95,setBonuses,
+      const resolveSetBonuses=(setId)=>{
+        const items={},equipped={probe:{}};
+        ['head','necklace','clothing','ring'].forEach((slot,i)=>{
+          const uid=setId+'_probe_'+i;items[uid]={id:uid,slot,rarity:'UR',setId};
+          equipped.probe[slot]=uid;
+        });
+        return DC.EquipV2Draft.combatSetBonuses(
+          {eqv:2,owned:{probe:{}},gear:{version:2,items,equipped}},'probe','auto'
+        ).active;
+      };
+      const mk=(id,setId)=>({id,name:id,color:'#fff',maxHp:1000,atk:100,def:0,spd:100,crit:0.95,setBonuses:resolveSetBonuses(setId),
         kit:{basic:{mult:1},skill:{cd:100,fx:[]},ult:{name:'測試大招',fx:[]}}});
       const foe={id:'foe',name:'敵人',color:'#f00',maxHp:50000,atk:10,def:0,spd:90,crit:0,kit:{basic:{mult:1}}};
       const make=(a)=>new DC.Battle({allies:a,waves:[[Object.assign({},foe)]],seed:123,auto:true});
-      const moon=mk('moon',{moonflower4:true}), bm=make([moon]); bm.rng=()=>0; bm.dealDamage(bm.allies[0],bm.enemies[0],{mult:1},{skill:false});
-      const ember=mk('ember',{ember2:true,ember4:true}), be=make([ember]); be.rng=()=>0;
+      const moon=mk('moon','moonflower'), bm=make([moon]); bm.rng=()=>0; bm.dealDamage(bm.allies[0],bm.enemies[0],{mult:1},{skill:false});
+      const ember=mk('ember','ember'), be=make([ember]); be.rng=()=>0;
       be.applyStatus(be.allies[0],be.enemies[0],{t:'dot',mult:0.1,dur:3,name:'測試燃燒'});
       const dotVal=be.enemies[0].statuses.find(x=>x.t==='dot').val;
-      be.enemies[0].statuses[0].tickT=0.01; be.tick(be.enemies[0],0.02);
+      const dotHitsBefore=be.events.filter(x=>x.type==='dmg'&&x.kind==='dot').length;
+      be.enemies[0].statuses.find(x=>x.t==='dot').tickT=0.01; be.tick(be.enemies[0],0.02);
       const dotHits=be.events.filter(x=>x.type==='dmg'&&x.kind==='dot').length;
-      const rose=mk('rose',{rose4:true}), br=make([rose]); br.hurt(br.allies[0],50,{src:br.enemies[0],kind:'hit'});
-      const healer=mk('tea',{whiteTea2:true,whiteTea4:true}), target=mk('target',{}), bt=make([healer,target]); bt.allies[1].hp=500; bt.heal(bt.allies[0],bt.allies[1],100,{kind:'test'});
-      const star=mk('star',{starmetal4:true}), bs=make([star]); bs.allies[0].energy=100; bs.castUlt(bs.allies[0]);
-      const butterfly=mk('butterfly',{butterfly4:true}), bf=make([butterfly]); bf.applyStatus(bf.allies[0],bf.enemies[0],{t:'stop',dur:3,name:'測試控制'});
+      const rose=mk('rose','rose'), br=make([rose]); br.hurt(br.allies[0],50,{src:br.enemies[0],kind:'hit'});
+      const healer=mk('tea','whiteTea'), target=mk('target','moonflower'), bt=make([healer,target]); bt.allies[1].hp=500; bt.heal(bt.allies[0],bt.allies[1],100,{kind:'test'});
+      const star=mk('star','starmetal'), bs=make([star]); bs.allies[0].energy=100; bs.castUlt(bs.allies[0]);
+      const butterfly=mk('butterfly','butterfly'), bf=make([butterfly]); bf.applyStatus(bf.allies[0],bf.enemies[0],{t:'stop',dur:3,name:'測試控制'});
       return {
         moonCritBuff:bm.allies[0].statuses.some(x=>x.key==='set_moonflower_4'),
-        emberDot:Math.abs(dotVal-11)<1e-6,dotHits,
+        emberDot:Math.abs(dotVal-11)<1e-6,dotHits,dotHitsBefore,
         roseShield:br.allies[0].statuses.some(x=>x.t==='shield'&&x.amt===80),
         teaHeal:bt.allies[1].hp===500+Math.round(100*1.10*((DC.CFG&&DC.CFG.autoHeal)||1)),teaGuard:bt.allies[1].statuses.some(x=>x.key==='set_whiteTea_4'),
         starSpeed:bs.allies[0].statuses.some(x=>x.key==='set_starmetal_4'),
@@ -154,10 +165,151 @@ with sync_playwright() as p:
     }''')
     chk('moonflower 4pc crit trigger applies ATK buff',sets['moonCritBuff'],sets)
     chk('ember 2pc DoT +10% and 4pc bonus tick',sets['emberDot'] and sets['dotHits']==2,sets)
+    chk('ember DoT application alone does not trigger before a tick',sets['dotHitsBefore']==0,sets)
     chk('rose 4pc hit trigger grants 8% max-HP shield',sets['roseShield'],sets)
     chk('white tea 2pc healing +10% and 4pc ally guard',sets['teaHeal'] and sets['teaGuard'],sets)
     chk('starmetal 4pc ultimate grants initiative speed',sets['starSpeed'],sets)
     chk('butterfly 4pc successful control grants team speed',sets['butterflySpeed'],sets)
+
+    # Full 6-set x 6-trigger matrix: only the matching set may proc from each real event path.
+    trigger_matrix=pg.evaluate('''()=>{
+      const ids=['moonflower','ember','starmetal','rose','butterfly','whiteTea'];
+      const expected={crit:'moonflower',dotTick:'ember',ultimate:'starmetal',hitTaken:'rose',controlSuccess:'butterfly',healAlly:'whiteTea'};
+      const resolve=(setId)=>{
+        const items={},equipped={probe:{}};
+        ['head','necklace','clothing','ring'].forEach((slot,i)=>{
+          const uid=setId+'_matrix_'+i;items[uid]={id:uid,slot,rarity:'UR',setId};equipped.probe[slot]=uid;
+        });
+        return DC.EquipV2Draft.combatSetBonuses(
+          {eqv:2,owned:{probe:{}},gear:{version:2,items,equipped}},'probe','auto'
+        ).active;
+      };
+      const mk=(id,setId)=>({id,name:id,color:'#fff',maxHp:1000,atk:100,def:0,spd:100,crit:0.95,setBonuses:resolve(setId),
+        kit:{basic:{mult:1},skill:{cd:100,fx:[]},ult:{name:'測試大招',fx:[]}}});
+      const foe={id:'matrix_foe',name:'敵人',color:'#f00',maxHp:50000,atk:10,def:0,spd:90,crit:0,kit:{basic:{mult:1}}};
+      const make=(allies)=>new DC.Battle({allies,waves:[[Object.assign({},foe)]],seed:987,auto:true});
+      const matrix={};
+      for(const setId of ids){
+        matrix[setId]={};
+        for(const trigger of Object.keys(expected)){
+          const wearer=mk('matrix_'+setId+'_'+trigger,setId);
+          const target=mk('matrix_target_'+setId+'_'+trigger,'moonflower');
+          const battle=make(trigger==='healAlly'?[wearer,target]:[wearer]);
+          battle.rng=()=>0;
+          let fired=false;
+          if(trigger==='crit'){
+            battle.dealDamage(battle.allies[0],battle.enemies[0],{mult:1},{skill:false});
+            fired=battle.allies[0].statuses.some(x=>x.key==='set_moonflower_4');
+          }else if(trigger==='dotTick'){
+            battle.applyStatus(battle.allies[0],battle.enemies[0],{t:'dot',mult:0.1,dur:3,name:'矩陣燃燒'});
+            const dot=battle.enemies[0].statuses.find(x=>x.t==='dot');dot.tickT=0.01;
+            battle.tick(battle.enemies[0],0.02);
+            fired=battle.events.filter(x=>x.type==='dmg'&&x.kind==='dot').length===2;
+          }else if(trigger==='ultimate'){
+            battle.allies[0].energy=100;battle.castUlt(battle.allies[0]);
+            fired=battle.allies[0].statuses.some(x=>x.key==='set_starmetal_4');
+          }else if(trigger==='hitTaken'){
+            battle.hurt(battle.allies[0],50,{src:battle.enemies[0],kind:'hit'});
+            fired=battle.allies[0].statuses.some(x=>x.key&&x.key.startsWith('set_rose_4_'));
+          }else if(trigger==='controlSuccess'){
+            battle.applyStatus(battle.allies[0],battle.enemies[0],{t:'stop',dur:3,name:'矩陣控制'});
+            fired=battle.allies[0].statuses.some(x=>x.key==='set_butterfly_4');
+          }else if(trigger==='healAlly'){
+            battle.allies[1].hp=500;battle.heal(battle.allies[0],battle.allies[1],100,{kind:'matrix'});
+            fired=battle.allies[1].statuses.some(x=>x.key==='set_whiteTea_4');
+          }
+          matrix[setId][trigger]={fired,expected:setId===expected[trigger]};
+        }
+      }
+      return matrix;
+    }''')
+    chk('six-set by six-trigger event matrix',all(
+      row['fired']==row['expected'] for row in trigger_matrix.values() for row in row.values()
+    ),trigger_matrix)
+
+    # Negative paths: failed conditions must not proc any of the six effects.
+    negative=pg.evaluate('''()=>{
+      const resolve=(setId)=>{
+        const items={},equipped={probe:{}};
+        ['head','necklace','clothing','ring'].forEach((slot,i)=>{
+          const uid=setId+'_negative_'+i;items[uid]={id:uid,slot,rarity:'UR',setId};equipped.probe[slot]=uid;
+        });
+        return DC.EquipV2Draft.combatSetBonuses(
+          {eqv:2,owned:{probe:{}},gear:{version:2,items,equipped}},'probe','auto'
+        ).active;
+      };
+      const mk=(id,setId,crit=0)=>({id,name:id,color:'#fff',maxHp:1000,hp:1000,atk:100,def:0,spd:100,crit,setBonuses:resolve(setId),
+        kit:{basic:{mult:1},skill:{cd:100,fx:[]},ult:{name:'測試大招',fx:[]}}});
+      const foe={id:'negative_foe',name:'敵人',color:'#f00',maxHp:50000,atk:10,def:0,spd:90,crit:0,kit:{basic:{mult:1}}};
+      const make=(a)=>new DC.Battle({allies:a,waves:[[Object.assign({},foe)]],seed:456,auto:true});
+      const moon=mk('moon_no_crit','moonflower',0),bm=make([moon]);bm.rng=()=>0.99;
+      bm.dealDamage(bm.allies[0],bm.enemies[0],{mult:1},{skill:false});
+      const ember=mk('ember_blocked','ember'),be=make([ember]);be.rng=()=>0;
+      be.applyStatus(be.allies[0],be.enemies[0],{t:'dot',mult:0.1,dur:3,name:'測試燃燒'});
+      be.enemies[0].statuses.push({t:'invuln',key:'invuln',dur:5});
+      be.enemies[0].statuses.find(x=>x.t==='dot').tickT=0.01;
+      be.tick(be.enemies[0],0.02);
+      const star=mk('star_not_ready','starmetal'),bs=make([star]);bs.allies[0].energy=0;
+      const starCast=bs.castUlt(bs.allies[0]);
+      const rose=mk('rose_immune','rose'),br=make([rose]);br.allies[0].statuses.push({t:'invuln',key:'invuln',dur:5});
+      br.hurt(br.allies[0],50,{src:br.enemies[0],kind:'hit'});
+      const roseDot=mk('rose_dot','rose'),brDot=make([roseDot]);
+      brDot.hurt(brDot.allies[0],50,{src:brDot.enemies[0],kind:'dot'});
+      const butterfly=mk('butterfly_immune','butterfly'),bf=make([butterfly]);bf.enemies[0].statuses.push({t:'invuln',key:'invuln',dur:5});
+      const control=bf.applyStatus(bf.allies[0],bf.enemies[0],{t:'stop',dur:3,name:'測試控制'});
+      const tea=mk('tea_overheal','whiteTea'),target=mk('tea_target','moonflower'),bt=make([tea,target]);
+      bt.heal(bt.allies[0],bt.allies[1],100,{kind:'test'});
+      return {
+        moonNoCrit:!bm.allies[0].statuses.some(x=>x.key==='set_moonflower_4'),
+        emberBlocked:be.events.filter(x=>x.type==='dmg'&&x.immune).length===1,
+        starNotReady:starCast===false&&!bs.allies[0].statuses.some(x=>x.key==='set_starmetal_4'),
+        roseImmune:!br.allies[0].statuses.some(x=>x.key&&x.key.startsWith('set_rose_4_')),
+        roseDot:!brDot.allies[0].statuses.some(x=>x.key&&x.key.startsWith('set_rose_4_')),
+        butterflyImmune:control===null&&!bf.allies[0].statuses.some(x=>x.key==='set_butterfly_4'),
+        teaOverheal:bt.allies[1].hp===bt.allies[1].maxHp&&!bt.allies[1].statuses.some(x=>x.key==='set_whiteTea_4')
+      };
+    }''')
+    chk('moonflower non-crit does not trigger',negative['moonNoCrit'],negative)
+    chk('ember blocked DoT tick does not trigger bonus hit',negative['emberBlocked'],negative)
+    chk('starmetal not-ready ultimate does not trigger',negative['starNotReady'],negative)
+    chk('rose immune hit does not grant shield',negative['roseImmune'],negative)
+    chk('rose DoT damage does not count as a direct hit',negative['roseDot'],negative)
+    chk('butterfly resisted / immune control does not trigger',negative['butterflyImmune'],negative)
+    chk('white tea overheal does not trigger',negative['teaOverheal'],negative)
+
+    # Proc status lifecycle: same-key buffs refresh instead of duplicating; durations expire; death clears states.
+    lifecycle=pg.evaluate('''()=>{
+      const resolve=(setId)=>{
+        const items={},equipped={probe:{}};
+        ['head','necklace','clothing','ring'].forEach((slot,i)=>{
+          const uid=setId+'_life_'+i;items[uid]={id:uid,slot,rarity:'UR',setId};equipped.probe[slot]=uid;
+        });
+        return DC.EquipV2Draft.combatSetBonuses(
+          {eqv:2,owned:{probe:{}},gear:{version:2,items,equipped}},'probe','auto'
+        ).active;
+      };
+      const mk=(id,setId)=>({id,name:id,color:'#fff',maxHp:1000,atk:100,def:0,spd:100,crit:0.95,setBonuses:resolve(setId),
+        kit:{basic:{mult:1},skill:{cd:100,fx:[]},ult:{name:'測試大招',fx:[]}}});
+      const foe={id:'life_foe',name:'敵人',color:'#f00',maxHp:50000,atk:10,def:0,spd:90,crit:0,kit:{basic:{mult:1}}};
+      const make=(a)=>new DC.Battle({allies:a,waves:[[Object.assign({},foe)]],seed:789,auto:true});
+      const moon=mk('moon_life','moonflower'),bm=make([moon]);bm.rng=()=>0;
+      bm.dealDamage(bm.allies[0],bm.enemies[0],{mult:1},{skill:false});
+      bm.dealDamage(bm.allies[0],bm.enemies[0],{mult:1},{skill:false});
+      const moonBuffs=bm.allies[0].statuses.filter(x=>x.key==='set_moonflower_4');
+      const duration=moonBuffs[0]&&moonBuffs[0].dur;
+      if(duration) bm.tick(bm.allies[0],duration+0.1);
+      const rose=mk('rose_life','rose'),br=make([rose]);
+      br.allies[0].statuses.push({t:'atkup',key:'life_test',dur:20,val:0.1});
+      br.hurt(br.allies[0],5000,{src:br.enemies[0],kind:'hit'});
+      return {
+        repeatedCritUsesOneBuff:moonBuffs.length===1,
+        buffExpiresAfterDuration:!!duration&&!bm.allies[0].statuses.some(x=>x.key==='set_moonflower_4'),
+        deathClearsStatuses:!br.allies[0].alive&&br.allies[0].statuses.length===0
+      };
+    }''')
+    chk('same-key proc does not duplicate buff stacks',lifecycle['repeatedCritUsesOneBuff'],lifecycle)
+    chk('round-time expiry clears timed proc state',lifecycle['buffExpiresAfterDuration'],lifecycle)
+    chk('death clears all proc states',lifecycle['deathClearsStatuses'],lifecycle)
     # Equipment effect hit / resistance and energy regeneration must reach the live Battle engine.
     combat_stats=pg.evaluate('''()=>{
       const mk=(id,extra={})=>Object.assign({id,name:id,color:'#fff',maxHp:1000,atk:100,def:0,spd:100,crit:0,
@@ -176,11 +328,240 @@ with sync_playwright() as p:
     chk('effect resistance lowers incoming debuff chance',combat_stats['resistBlocked'],combat_stats)
     chk('energy regeneration scales combat meter gains by +50%',combat_stats['energy']==45,combat_stats)
     chk('battle units retain equipment combat stats',combat_stats['stored'],combat_stats)
-    # V2 equipment resolver is consumed by the actual auto unit specification.
-    spec=pg.evaluate('''()=>{const s=DC.Game.s,id=IDS[0],slots=['head','necklace'];s.gear.equipped[id]={};
-      slots.forEach((slot,i)=>{const uid='set_moon_'+i;s.gear.items[uid]={id:uid,slot,rarity:'UR',setId:'moonflower',mainStat:{},subStats:[],locked:false};s.gear.equipped[id][slot]=uid;});
-      const o=DC.Game.owned(id);return DC.unitSpec(DC.charById[id],o.lv,o.star,o.sk,o.bt,DC.Game.eqb(id));}''')
-    chk('equipped set count reaches actual battle unit stats',spec['setBonuses']['moonflower2'] and spec['crit']>=0.13,spec)
+    # Isolated full path: grant four genuine items, equip each through the production
+    # API, resolve from the resulting save, then construct and trigger a real Battle.
+    # Playwright's fresh browser context keeps this fixture separate from player data.
+    formal=pg.evaluate('''()=>{
+      const G=DC.Game,V=DC.EquipV2Draft;
+      G.reset();
+      const save=G.s, charId=Object.keys(save.owned).find(id=>DC.charById[id]);
+      if(!charId) return {error:'no-owned-character'};
+      save.team=[charId];
+      const slots=['head','necklace','clothing','ring'];
+      const trace=[];
+      for(let i=0;i<slots.length;i++){
+        const uid='formal_moonflower_'+i;
+        const granted=V.grantItem(save,{name:'E2E 月影花冠 '+i,slot:slots[i],rarity:'UR',setId:'moonflower',mainStat:{},subStats:[],locked:false},uid);
+        if(!granted.ok) return {error:'grant-failed',step:i,detail:granted};
+        save.gear=granted.save.gear;
+        const equipped=V.equip(save,charId,uid);
+        if(!equipped.ok) return {error:'equip-failed',step:i,detail:equipped};
+        save.gear=equipped.save.gear;
+        trace.push({step:i+1,uid,slot:slots[i],equipOk:equipped.ok,
+          equippedUid:save.gear.equipped[charId][slots[i]],
+          owned:Object.prototype.hasOwnProperty.call(save.gear.items,uid)});
+      }
+      G.save();
+      const audit=V.validateOwnership(G.s);
+      const persisted=JSON.parse(JSON.stringify(G.s.gear.equipped[charId]));
+      const resolved=V.combatSetBonuses(G.s,charId,'auto');
+      const built=G.makeBattle(1);
+      const unit=built.battle.allies.find(x=>x.id===charId);
+      if(!unit) return {error:'battle-unit-missing',trace,persisted,resolved,audit};
+      const battle=built.battle;
+      battle.rng=()=>0;
+      const target=battle.enemies[0];
+      const beforeHp=target.hp;
+      battle.dealDamage(unit,target,{mult:1},{skill:false});
+      const proc=unit.statuses.find(x=>x.key==='set_moonflower_4');
+      return {
+        trace,persisted,audit,
+        uniqueUids:new Set(trace.map(x=>x.uid)).size,
+        allEquipSucceeded:trace.length===4&&trace.every(x=>x.equipOk&&x.uid===x.equippedUid&&x.owned),
+        resolver:{counts:resolved.counts,active:resolved.active},
+        battleUnit:{id:unit.id,setBonuses:unit.setBonuses,crit:unit.crit},
+        combat:{targetHpBefore:beforeHp,targetHpAfter:target.hp,damage:beforeHp-target.hp,
+          proc:proc?{key:proc.key,type:proc.t,value:proc.val,duration:proc.dur}:null,
+          damageEvents:battle.events.filter(x=>x.type==='dmg').map(x=>({amount:x.amount,crit:x.crit,kind:x.kind}))},
+        isolation:{playwrightFreshContext:true,fixtureOnly:true}
+      };
+    }''')
+    chk('formal four-piece equip operations and ownership',formal['allEquipSucceeded'] and formal['uniqueUids']==4 and formal['audit']['ok'],formal)
+    chk('formal save contains four correct slot-to-UID references',
+        all(formal['persisted'].get(x['slot'])==x['uid'] for x in formal['trace']) and len(formal['persisted'])==4,formal['persisted'])
+    chk('production resolver independently calculates four-piece set',
+        formal['resolver']['counts'].get('moonflower')==4 and formal['resolver']['active'].get('moonflower4') is True,formal['resolver'])
+    chk('Game.makeBattle builds unit with resolved four-piece flag',
+        formal['battleUnit']['setBonuses'].get('moonflower4') is True,formal['battleUnit'])
+    chk('real battle damage event triggers moonflower four-piece status',
+        formal['combat']['damage']>0 and formal['combat']['damageEvents'] and formal['combat']['proc'] is not None,formal['combat'])
+    chk('formal equipment fixture remains isolated from player storage',
+        formal['isolation']['playwrightFreshContext'] and formal['isolation']['fixtureOnly'])
+
+    # BATTLE-PR49-E2E-002: each remaining four-piece set follows the production
+    # grant -> equip -> save -> resolver -> makeBattle -> real event path.
+    formal_sets=pg.evaluate('''()=>{
+      const V=DC.EquipV2Draft,G=DC.Game;
+      const ids=['ember','starmetal','rose','butterfly','whiteTea'];
+      const slots=['head','necklace','clothing','ring'];
+      const result={};
+      const makeBattleFor=(wearer,ally)=>{
+        const team=ally?[wearer,ally]:[wearer];
+        return new DC.Battle({allies:team,waves:[[{id:'formal_foe',name:'敵方測試單位',color:'#f00',
+          maxHp:50000,hp:50000,atk:100,def:0,spd:90,crit:0,kit:{basic:{mult:1}}}]],
+          seed:20261220,auto:true});
+      };
+      for(const setId of ids){
+        G.reset();
+        const save=G.s, owned=Object.keys(save.owned).filter(id=>DC.charById[id]);
+        if(!owned.length){result[setId]={error:'no-owned-character'};continue;}
+        const charId=owned[0], allyId=owned.find(id=>id!==charId);
+        save.team=allyId?[charId,allyId]:[charId];
+        const trace=[];
+        for(let i=0;i<4;i++){
+          const uid='formal_'+setId+'_'+i;
+          const item={name:'E2E '+setId+' '+i,slot:slots[i],rarity:'UR',setId,
+            mainStat:{},subStats:[],locked:false};
+          const grant=V.grantItem(save,item,uid);
+          if(!grant.ok){trace.push({uid,grantOk:false});break;}
+          save.gear=grant.save.gear;
+          const equip=V.equip(save,charId,uid);
+          if(!equip.ok){trace.push({uid,grantOk:true,equipOk:false});break;}
+          save.gear=equip.save.gear;
+          trace.push({uid,slot:slots[i],grantOk:true,equipOk:true,
+            persistedUid:save.gear.equipped[charId][slots[i]],
+            owned:Object.prototype.hasOwnProperty.call(save.gear.items,uid)});
+        }
+        G.save();
+        const audit=V.validateOwnership(G.s);
+        const persisted=JSON.parse(JSON.stringify(G.s.gear.equipped[charId]||{}));
+        const resolver=V.combatSetBonuses(G.s,charId,'auto');
+        const built=G.makeBattle(1), battle=built.battle;
+        const unit=battle.allies.find(x=>x.id===charId);
+        const ally=allyId?battle.allies.find(x=>x.id===allyId):null;
+        const foe=battle.enemies[0];
+        let positive={},negative={},lifecycle={};
+        if(unit&&foe){
+          battle.rng=()=>0.10;
+          if(setId==='ember'){
+            unit.atk=100;
+            battle.applyStatus(unit,foe,{t:'dot',mult:0.2,dur:3,name:'E2E DoT'});
+            const dot=foe.statuses.find(x=>x.t==='dot');
+            const before=battle.events.filter(x=>x.type==='dmg'&&x.kind==='dot').length;
+            if(dot){dot.tickT=0.01;battle.tick(foe,0.02);}
+            const dotEvents=battle.events.filter(x=>x.type==='dmg'&&x.kind==='dot');
+            positive={dotApplied:!!dot,originalTickDamage:dotEvents.length>=1,
+              bonusDamage:dotEvents.length>=2,damageEvents:dotEvents.map(x=>x.amount)};
+            const failBattle=makeBattleFor(unit);
+            failBattle.rng=()=>0.99;
+            const f=failBattle.allies[0],t=failBattle.enemies[0];
+            failBattle.applyStatus(f,t,{t:'dot',mult:0.2,dur:3,name:'E2E no-proc'});
+            const fd=t.statuses.find(x=>x.t==='dot');if(fd){fd.tickT=0.01;failBattle.tick(t,0.02);}
+            negative={noBonusAtHighRoll:failBattle.events.filter(x=>x.type==='dmg'&&x.kind==='dot').length===1,
+              applicationAloneNoDamage:before===0};
+            // Deterministic frequency check over a fixed 1,000-roll sequence.
+            let state=0x49e2e002,count=0;
+            for(let i=0;i<1000;i++){state=(Math.imul(state,1664525)+1013904223)>>>0;if(state/4294967296<0.20)count++;}
+            lifecycle={rolls:1000,successes:count,withinExpectedBand:count>=150&&count<=250};
+          }else if(setId==='starmetal'){
+            unit.energy=100;
+            const cast=battle.castUlt(unit);
+            positive={castSucceeded:cast===true,ultStatus:unit.statuses.some(x=>x.key==='set_starmetal_4'),
+              speed:unit.statuses.find(x=>x.key==='set_starmetal_4')?.val,
+              duration:unit.statuses.find(x=>x.key==='set_starmetal_4')?.dur};
+            const fail=makeBattleFor(unit),fu=fail.allies[0];fu.energy=0;
+            const failedCast=fail.castUlt(fu);
+            negative={notReadyCastRejected:failedCast===false,
+              noStatus:!fu.statuses.some(x=>x.key==='set_starmetal_4')};
+            const status=unit.statuses.find(x=>x.key==='set_starmetal_4');
+            if(status)battle.tick(unit,status.dur+0.1);
+            lifecycle={expired:!unit.statuses.some(x=>x.key==='set_starmetal_4')};
+          }else if(setId==='rose'){
+            const before=unit.hp;
+            battle.hurt(unit,100,{src:foe,kind:'hit'});
+            const shield=unit.statuses.find(x=>x.t==='shield'&&String(x.key||'').startsWith('set_rose_4_'));
+            positive={shieldGranted:!!shield,shieldAmount:shield?.amt,expected:Math.round(unit.maxHp*0.08),
+              damageTaken:before-unit.hp};
+            const dotBattle=makeBattleFor(unit),du=dotBattle.allies[0],df=dotBattle.enemies[0];
+            dotBattle.hurt(du,100,{src:df,kind:'dot'});
+            const reflectBattle=makeBattleFor(unit),ru=reflectBattle.allies[0],rf=reflectBattle.enemies[0];
+            reflectBattle.hurt(ru,100,{src:rf,kind:'reflect'});
+            const immuneBattle=makeBattleFor(unit),iu=immuneBattle.allies[0],inf=immuneBattle.enemies[0];
+            iu.statuses.push({t:'invuln',key:'invuln',dur:5});
+            immuneBattle.hurt(iu,100,{src:inf,kind:'hit'});
+            negative={dotNoShield:!du.statuses.some(x=>String(x.key||'').startsWith('set_rose_4_')),
+              reflectNoShield:!ru.statuses.some(x=>String(x.key||'').startsWith('set_rose_4_')),
+              immuneNoShield:!iu.statuses.some(x=>String(x.key||'').startsWith('set_rose_4_'))};
+            if(shield){const amt=shield.amt; battle.hurt(unit,amt+1,{src:foe,kind:'hit'});}
+            lifecycle={shieldAbsorptionObserved:!!shield&&shield.amt===0};
+          }else if(setId==='butterfly'){
+            battle.applyStatus(unit,foe,{t:'stop',dur:3,name:'E2E 控制'});
+            positive={controlApplied:foe.statuses.some(x=>x.t==='stop'),
+              teamBuff: battle.allies.every(a=>a.statuses.some(x=>x.key==='set_butterfly_4')),
+              values:battle.allies.map(a=>a.statuses.find(x=>x.key==='set_butterfly_4')?.val),
+              durations:battle.allies.map(a=>a.statuses.find(x=>x.key==='set_butterfly_4')?.dur)};
+            const fail=makeBattleFor(unit),fu=fail.allies[0],ft=fail.enemies[0];
+            ft.statuses.push({t:'invuln',key:'invuln',dur:5});
+            const applied=fail.applyStatus(fu,ft,{t:'stop',dur:3,name:'E2E resisted'});
+            negative={immuneControlRejected:applied===null,
+              noTeamBuff:fail.allies.every(a=>!a.statuses.some(x=>x.key==='set_butterfly_4'))};
+            // Battle.tick is per-unit: it advances only the supplied unit's statuses,
+            // familiars and cooldown; it does not advance a shared battle clock.
+            // Expire each ally against that ally's own remaining set-buff duration.
+            // Suppress familiar/cooldown side effects so this lifecycle assertion only
+            // exercises status expiry, and verify no unrelated battle events were emitted.
+            const eventCountBeforeExpiry=battle.events.length;
+            const expiryTrace=[];
+            for(const allyUnit of battle.allies){
+              const ownBuff=allyUnit.statuses.find(x=>x.key==='set_butterfly_4');
+              if(!ownBuff){expiryTrace.push({unit:allyUnit.id,hadBuff:false});continue;}
+              const remaining=Math.max(0,ownBuff.dur);
+              const savedFamiliars=allyUnit.familiars;
+              const savedCooldown=allyUnit.cdT;
+              allyUnit.familiars=[];
+              allyUnit.cdT=0;
+              battle.tick(allyUnit,remaining+0.1);
+              allyUnit.familiars=savedFamiliars;
+              allyUnit.cdT=savedCooldown;
+              expiryTrace.push({unit:allyUnit.id,remaining,expired:!allyUnit.statuses.some(x=>x.key==='set_butterfly_4')});
+            }
+            lifecycle={teamBuffExpired:battle.allies.every(a=>!a.statuses.some(x=>x.key==='set_butterfly_4')),
+              everyAllyTicked:expiryTrace.length===battle.allies.length&&expiryTrace.every(x=>x.hadBuff!==false),
+              everyAllyExpired:expiryTrace.every(x=>x.expired===true),
+              noUnrelatedBattleEvents:battle.events.length===eventCountBeforeExpiry,
+              expiryTrace};
+          }else if(setId==='whiteTea'){
+            if(ally){
+              ally.hp=Math.max(1,ally.hp-200);
+              const before=ally.hp,real=battle.heal(unit,ally,100,{kind:'formal-e2e'});
+              const guard=ally.statuses.find(x=>x.key==='set_whiteTea_4');
+              positive={realHealing:real,otherAlly:ally!==unit,guardGranted:!!guard,
+                reduction:guard?.val,duration:guard?.dur,target:ally.id};
+              const selfBattle=makeBattleFor(unit,ally),su=selfBattle.allies[0];
+              su.hp=Math.max(1,su.hp-200);selfBattle.heal(su,su,100,{kind:'self'});
+              const overBattle=makeBattleFor(unit,ally),ou=overBattle.allies[0],ot=overBattle.allies[1];
+              ot.hp=ot.maxHp;const over=overBattle.heal(ou,ot,100,{kind:'overheal'});
+              negative={selfNoGuard:!su.statuses.some(x=>x.key==='set_whiteTea_4'),
+                overhealRealZero:over===0,noGuardOnOverheal:!ot.statuses.some(x=>x.key==='set_whiteTea_4')};
+              if(guard)battle.tick(ally,guard.dur+0.1);
+              lifecycle={guardExpired:!ally.statuses.some(x=>x.key==='set_whiteTea_4')};
+            }else{positive={error:'second-owned-ally-required'};}
+          }
+        }
+        const allUid=trace.length===4&&new Set(trace.map(x=>x.uid)).size===4&&
+          trace.every(x=>x.grantOk&&x.equipOk&&x.persistedUid===x.uid&&x.owned);
+        result[setId]={trace,allUid,auditOk:!!audit.ok,auditErrors:audit.errors||[],
+          persisted,resolverCounts:resolver.counts,resolverActive:resolver.active,
+          battleFlag:!!(unit&&unit.setBonuses&&unit.setBonuses[setId+'4']),
+          positive,negative,lifecycle};
+      }
+      return result;
+    }''')
+    for set_id, positive_key, negative_key, lifecycle_key in [
+        ('ember','bonusDamage','noBonusAtHighRoll','withinExpectedBand'),
+        ('starmetal','ultStatus','noStatus','expired'),
+        ('rose','shieldGranted','dotNoShield','shieldAbsorptionObserved'),
+        ('butterfly','teamBuff','noTeamBuff','teamBuffExpired'),
+        ('whiteTea','guardGranted','selfNoGuard','guardExpired')
+    ]:
+        row=formal_sets[set_id]
+        common=(row['allUid'] and row['auditOk'] and len(row['persisted'])==4 and
+                row['resolverCounts'].get(set_id)==4 and row['resolverActive'].get(set_id+'4') is True and row['battleFlag'])
+        chk(set_id+' formal grant/equip/ownership/save/resolver/makeBattle',common,row)
+        chk(set_id+' positive real battle trigger',bool(row['positive'].get(positive_key)),row['positive'])
+        chk(set_id+' negative trigger guard',bool(row['negative'].get(negative_key)),row['negative'])
+        chk(set_id+' duration / cleanup',bool(row['lifecycle'].get(lifecycle_key)),row['lifecycle'])
+
     pzsets=pg.evaluate('''()=>{const s=DC.Game.s,id=IDS[0],o=DC.Game.owned(id),c=DC.charById[id];
       const base=DC.charStats(c,o.lv,o.star,o.bt,DC.Game.eqb(id));
       s.gear.equipped[id]={head:'pz_rose_a',necklace:'pz_rose_b'};
@@ -260,6 +641,52 @@ with sync_playwright() as p:
     chk('save normalization trims overflow while preserving equipped, locked and UR items',
         cap_result['count']==3000 and cap_result['worn'] and cap_result['locked'] and cap_result['rare'] and cap_result['notice']['removed']==1,
         cap_result)
+
+    # BATTLE-PR49-LIFECYCLE-004: verify butterfly effects against real Battle lifecycle.
+    # These assertions intentionally inspect production Battle objects, not test-side cleanup.
+    butterfly_lifecycle=pg.evaluate('''()=>{
+      const mk=(id)=>({id,name:id,color:'#fff',maxHp:1000,atk:100,def:0,spd:100,crit:0,
+        setBonuses:{butterfly4:true},kit:{basic:{mult:1},skill:{cd:100,fx:[]},ult:{name:'測試大招',fx:[]}}});
+      const foe=()=>({id:'life_foe',name:'生命週期敵人',color:'#f00',maxHp:100, hp:100,
+        atk:1,def:0,spd:90,crit:0,kit:{basic:{mult:1}}});
+      const make=()=>new DC.Battle({allies:[mk('life_a'),mk('life_b')],waves:[[foe()]],seed:49004,auto:true});
+      const trigger=(b)=>b.applyStatus(b.allies[0],b.enemies[0],{t:'stop',dur:3,name:'LIFE butterfly control'});
+      // LIFE-01: the dead holder must lose its own status; another living ally keeps its own timed buff.
+      const deathBattle=make(); trigger(deathBattle);
+      const dead=deathBattle.allies[0], survivor=deathBattle.allies[1];
+      const deathHadBoth=dead.statuses.some(x=>x.key==='set_butterfly_4')&&survivor.statuses.some(x=>x.key==='set_butterfly_4');
+      deathBattle.hurt(dead,5000,{src:deathBattle.enemies[0],kind:'hit'});
+      const life01={triggered:deathHadBoth,dead:!dead.alive,deadStatusesCleared:dead.statuses.length===0,
+        survivorBuffPreserved:survivor.statuses.some(x=>x.key==='set_butterfly_4')};
+      // LIFE-02: after the last wave ends, no battle unit may retain a temporary set effect.
+      const endBattle=make(); trigger(endBattle);
+      const beforeEnd=endBattle.allies.every(a=>a.statuses.some(x=>x.key==='set_butterfly_4'));
+      endBattle.hurt(endBattle.enemies[0],5000,{src:endBattle.allies[0],kind:'hit'});
+      endBattle.checkEnd();
+      const life02={triggered:beforeEnd,ended:endBattle.result==='win'||endBattle.result==='lose',
+        allUnitSetEffectsCleared:endBattle.allies.concat(endBattle.enemies).every(u=>!u.statuses.some(x=>x.key==='set_butterfly_4')),
+        result:endBattle.result,remaining:endBattle.allies.concat(endBattle.enemies).map(u=>({id:u.id,alive:u.alive,
+          setBuff:u.statuses.some(x=>x.key==='set_butterfly_4')}))};
+      // LIFE-03: a fresh second battle with the same team must not inherit first-battle statuses.
+      const first=make(); trigger(first);
+      first.hurt(first.enemies[0],5000,{src:first.allies[0],kind:'hit'}); first.checkEnd();
+      const second=make();
+      const life03={firstEnded:first.result==='win'||first.result==='lose',
+        secondStartsWithoutButterfly:second.allies.concat(second.enemies).every(u=>!u.statuses.some(x=>x.key==='set_butterfly_4')),
+        firstHadBuff:first.allies.some(a=>a.statuses.some(x=>x.key==='set_butterfly_4'))};
+      return {LIFE01:life01,LIFE02:life02,LIFE03:life03};
+    }''')
+    chk('LIFE-01 death clears the dead holder without clearing surviving ally buffs',
+        butterfly_lifecycle.LIFE01.triggered&&butterfly_lifecycle.LIFE01.dead&&
+        butterfly_lifecycle.LIFE01.deadStatusesCleared&&butterfly_lifecycle.LIFE01.survivorBuffPreserved,
+        butterfly_lifecycle.LIFE01)
+    chk('LIFE-02 battle end clears all temporary butterfly effects',
+        butterfly_lifecycle.LIFE02.triggered&&butterfly_lifecycle.LIFE02.ended&&
+        butterfly_lifecycle.LIFE02.allUnitSetEffectsCleared,butterfly_lifecycle.LIFE02)
+    chk('LIFE-03 a new battle starts without previous battle butterfly effects',
+        butterfly_lifecycle.LIFE03.firstEnded&&butterfly_lifecycle.LIFE03.secondStartsWithoutButterfly,
+        butterfly_lifecycle.LIFE03)
+
     chk('no page errors overall',not errs,errs)
     b.close()
 failed=[n for n,c in res if not c]

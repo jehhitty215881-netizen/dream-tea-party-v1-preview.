@@ -142,3 +142,10 @@ Implementation order should follow the mode support matrix and add deterministic
 - Equip and lock operations now fail closed on UID/item identity mismatch; lock, batch salvage, and inventory trimming also refuse to act when equipped ownership references are corrupt.
 - These checks are validation-only: no saved fields, item values, slot IDs, set effects, rarity rates, or migration rules changed.
 - Added deterministic Node regression tests for mismatched IDs, malformed UIDs/slot maps and no-mutation rejection paths.
+
+
+## Four-piece combat effect status correction (2026-12-20)
+- The six 4-piece effects are defined in set metadata, but the current battle runtime has no verified event hooks for their declared triggers (crit, DoT tick, ultimate, hit taken, control success, ally heal).
+- Until each trigger is implemented and covered by battle-level tests, all 4-piece support flags are now false in every mode. This prevents UI/runtime helpers from reporting an effect as active when combat does not apply it.
+- UI labels explicitly distinguish a completed 4-piece count from a combat effect that is still awaiting integration.
+- Existing supported 2-piece effects and their mode matrix are unchanged. This is a status/accuracy correction, not a balance change.

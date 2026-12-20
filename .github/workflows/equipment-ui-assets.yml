@@ -1,0 +1,68 @@
+name: Equipment UI assets
+
+on:
+  push:
+    branches:
+      - feature/equipment-inventory-ui-kit-20261220
+    paths:
+      - 'scripts/build-equipment-ui-assets.py'
+      - 'scripts/verify-equipment-ui-build.mjs'
+      - 'scripts/capture-equipment-ui-preview.mjs'
+      - 'assets/ui/equipment-inventory/**'
+      - '.github/workflows/equipment-ui-assets.yml'
+      - 'src/renderer/EquipmentUiAssets.ts'
+      - 'src/engine-lab/equipment-ui-preview.ts'
+      - 'equipment-ui-lab.html'
+      - 'vite.config.mts'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/equipment-inventory-ui-kit-20261220
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - run: python scripts/build-equipment-ui-assets.py
+      - name: Commit generated transparent masters and WebP atlas
+        if: github.actor != 'github-actions[bot]'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/ui/equipment-inventory/png assets/ui/equipment-inventory/equipment-ui-atlas.webp assets/ui/equipment-inventory/equipment-ui-atlas.json
+          if git diff --cached --quiet; then
+            echo "No generated asset changes."
+          else
+            git commit -m "Build transparent equipment UI PNG masters and WebP atlas"
+            git pull --rebase origin feature/equipment-inventory-ui-kit-20261220
+            git push origin HEAD:feature/equipment-inventory-ui-kit-20261220
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Typecheck, build PixiJS previews and verify copied assets
+        run: |
+          npm install --no-package-lock
+          npm run typecheck
+          npm run build:engine
+          node scripts/verify-equipment-ui-build.mjs
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node scripts/capture-equipment-ui-preview.mjs
+      - name: Upload desktop and mobile preview screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: equipment-ui-desktop-mobile-preview
+          path: artifacts/equipment-ui-preview/*.png
+          if-no-files-found: warn
+          retention-days: 14

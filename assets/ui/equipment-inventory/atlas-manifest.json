@@ -1,0 +1,541 @@
+{
+  "schemaVersion": 1,
+  "project": "dream-tea-party",
+  "theme": "violet-gothic-gold",
+  "status": "asset-pipeline-and-pixi-preview",
+  "export": {
+    "atlasFormat": "webp",
+    "sourceFormat": "png",
+    "transparent": true,
+    "recommendedAtlasSize": [
+      2048,
+      2048
+    ],
+    "iconSizes": [
+      128,
+      256
+    ]
+  },
+  "anchors": {
+    "icon": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "button": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "panel": {
+      "x": 0,
+      "y": 0
+    }
+  },
+  "nineSlice": [
+    {
+      "key": "panel-main",
+      "file": "png/panel-main.png",
+      "size": [
+        512,
+        384
+      ],
+      "insets": {
+        "top": 64,
+        "right": 64,
+        "bottom": 64,
+        "left": 64
+      }
+    },
+    {
+      "key": "panel-sub",
+      "file": "png/panel-sub.png",
+      "size": [
+        384,
+        256
+      ],
+      "insets": {
+        "top": 48,
+        "right": 48,
+        "bottom": 48,
+        "left": 48
+      }
+    },
+    {
+      "key": "card-stat",
+      "file": "png/card-stat.png",
+      "size": [
+        320,
+        128
+      ],
+      "insets": {
+        "top": 32,
+        "right": 32,
+        "bottom": 32,
+        "left": 32
+      }
+    },
+    {
+      "key": "slot-equipped",
+      "file": "png/slot-equipped.png",
+      "size": [
+        192,
+        192
+      ],
+      "insets": {
+        "top": 32,
+        "right": 32,
+        "bottom": 32,
+        "left": 32
+      }
+    },
+    {
+      "key": "slot-empty",
+      "file": "png/slot-empty.png",
+      "size": [
+        192,
+        192
+      ],
+      "insets": {
+        "top": 32,
+        "right": 32,
+        "bottom": 32,
+        "left": 32
+      }
+    },
+    {
+      "key": "slot-selected",
+      "file": "png/slot-selected.png",
+      "size": [
+        192,
+        192
+      ],
+      "insets": {
+        "top": 36,
+        "right": 36,
+        "bottom": 36,
+        "left": 36
+      }
+    },
+    {
+      "key": "slot-locked",
+      "file": "png/slot-locked.png",
+      "size": [
+        192,
+        192
+      ],
+      "insets": {
+        "top": 28,
+        "right": 28,
+        "bottom": 28,
+        "left": 28
+      }
+    }
+  ],
+  "buttons": [
+    {
+      "key": "enhance--normal",
+      "file": "png/button-enhance--normal.png",
+      "state": "normal",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "enhance--hover",
+      "file": "png/button-enhance--hover.png",
+      "state": "hover",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "enhance--active",
+      "file": "png/button-enhance--active.png",
+      "state": "active",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "enhance--disabled",
+      "file": "png/button-enhance--disabled.png",
+      "state": "disabled",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "equip-all--normal",
+      "file": "png/button-equip-all--normal.png",
+      "state": "normal",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "equip-all--hover",
+      "file": "png/button-equip-all--hover.png",
+      "state": "hover",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "equip-all--active",
+      "file": "png/button-equip-all--active.png",
+      "state": "active",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "equip-all--disabled",
+      "file": "png/button-equip-all--disabled.png",
+      "state": "disabled",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "unequip-all--normal",
+      "file": "png/button-unequip-all--normal.png",
+      "state": "normal",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "unequip-all--hover",
+      "file": "png/button-unequip-all--hover.png",
+      "state": "hover",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "unequip-all--active",
+      "file": "png/button-unequip-all--active.png",
+      "state": "active",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "unequip-all--disabled",
+      "file": "png/button-unequip-all--disabled.png",
+      "state": "disabled",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "manage--normal",
+      "file": "png/button-manage--normal.png",
+      "state": "normal",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "manage--hover",
+      "file": "png/button-manage--hover.png",
+      "state": "hover",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "manage--active",
+      "file": "png/button-manage--active.png",
+      "state": "active",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "manage--disabled",
+      "file": "png/button-manage--disabled.png",
+      "state": "disabled",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    }
+  ],
+  "slotIcons": [
+    {
+      "key": "slot-head",
+      "visual": "head",
+      "slotId": "head",
+      "source": "png/slot-head.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "slot-necklace",
+      "visual": "necklace",
+      "slotId": "necklace",
+      "source": "png/slot-necklace.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "slot-clothing",
+      "visual": "clothing",
+      "slotId": "clothing",
+      "source": "png/slot-clothing.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "slot-ring",
+      "visual": "ring",
+      "slotId": "ring",
+      "source": "png/slot-ring.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "slot-earrings",
+      "visual": "earrings",
+      "slotId": "earrings",
+      "source": "png/slot-earrings.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "slot-relic",
+      "visual": "relic",
+      "slotId": "relic",
+      "source": "png/slot-relic.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    }
+  ],
+  "stars": {
+    "keyPrefix": "rarity-star-",
+    "range": [
+      1,
+      5
+    ],
+    "anchor": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "files": [
+      "png/rarity-star-1.png",
+      "png/rarity-star-2.png",
+      "png/rarity-star-3.png",
+      "png/rarity-star-4.png",
+      "png/rarity-star-5.png"
+    ]
+  },
+  "elements": [
+    {
+      "key": "element-fire",
+      "file": "png/element-fire.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "element-water",
+      "file": "png/element-water.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "element-wind",
+      "file": "png/element-wind.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "element-thunder",
+      "file": "png/element-thunder.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "element-light",
+      "file": "png/element-light.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "element-dark",
+      "file": "png/element-dark.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    }
+  ],
+  "textLayers": [
+    {
+      "key": "enhancementValue",
+      "bakedIntoTexture": false
+    },
+    {
+      "key": "substatValue",
+      "bakedIntoTexture": false
+    },
+    {
+      "key": "setName",
+      "bakedIntoTexture": false
+    },
+    {
+      "key": "setBonus",
+      "bakedIntoTexture": false
+    },
+    {
+      "key": "itemName",
+      "bakedIntoTexture": false
+    },
+    {
+      "key": "level",
+      "bakedIntoTexture": false
+    },
+    {
+      "key": "rarity",
+      "bakedIntoTexture": false
+    },
+    {
+      "key": "lockLabel",
+      "bakedIntoTexture": false
+    },
+    {
+      "key": "equippedLabel",
+      "bakedIntoTexture": false
+    },
+    {
+      "key": "currencyCount",
+      "bakedIntoTexture": false
+    },
+    {
+      "key": "buttonLabel",
+      "bakedIntoTexture": false
+    }
+  ],
+  "notes": [
+    "Dynamic labels, stat values, set names and lock-state text are never baked into textures.",
+    "PNG masters and WebP atlas are generated by scripts/build-equipment-ui-assets.py and committed by GitHub Actions.",
+    "The equipment UI PixiJS preview is a separate Vite entry; production index.html remains unchanged until main-engine integration review.",
+    "NineSlice stretchable edge midpoints are intentionally ornament-free; corner ornaments remain inside fixed corner regions.",
+    "slot-empty central oval is an intentional empty-slot placeholder glyph, not a slicing artifact."
+  ],
+  "canonicalSlots": [
+    {
+      "id": "head",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "source": "png/slot-head.png"
+    },
+    {
+      "id": "necklace",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "source": "png/slot-necklace.png"
+    },
+    {
+      "id": "clothing",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "source": "png/slot-clothing.png"
+    },
+    {
+      "id": "ring",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "source": "png/slot-ring.png"
+    },
+    {
+      "id": "earrings",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "source": "png/slot-earrings.png"
+    },
+    {
+      "id": "relic",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "source": "png/slot-relic.png"
+    }
+  ],
+  "atlas": {
+    "image": "equipment-ui-atlas.webp",
+    "json": "equipment-ui-atlas.json",
+    "size": [
+      2048,
+      2048
+    ],
+    "format": "webp",
+    "alpha": true,
+    "spriteCount": 42
+  },
+  "overlays": [
+    {
+      "key": "lock",
+      "file": "png/lock.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "key": "unlock",
+      "file": "png/unlock.png",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    }
+  ]
+}

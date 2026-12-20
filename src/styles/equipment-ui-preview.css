@@ -1,0 +1,23 @@
+:root { color-scheme: dark; background: #160d23; }
+html, body {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  background: #160d23;
+}
+body { overflow-x: clip; overflow-y: auto; }
+#equipment-ui-root {
+  width: min(100%, 750px);
+  aspect-ratio: 15 / 44;
+  height: auto;
+  margin: 0 auto;
+  display: block;
+  background: radial-gradient(ellipse at 50% 45%, #4b2867 0%, #241333 52%, #100a19 100%);
+}
+#equipment-ui-root canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  touch-action: pan-y;
+}

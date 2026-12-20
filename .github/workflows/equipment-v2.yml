@@ -28,6 +28,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install playwright
           python -m playwright install --with-deps chromium
+      - name: Typecheck TypeScript systems
+        run: npm run typecheck
+      - name: Run pure TypeScript equipment tests
+        run: npm run test:equipment
       - name: Run atomic migration tests
         run: node tests/equipment_v2_atomic.js
       - name: Run inventory operation tests

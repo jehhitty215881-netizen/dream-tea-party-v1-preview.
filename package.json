@@ -5,7 +5,8 @@
   "scripts": {
     "dev:engine": "vite --host 0.0.0.0 --open /engine-lab.html",
     "build:engine": "vite build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:equipment": "node --experimental-strip-types tests/equipment-system.test.ts"
   },
   "devDependencies": {
     "typescript": "^5.0.0",
